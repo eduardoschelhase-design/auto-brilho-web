@@ -1,14 +1,12 @@
-AUTO BRILHO WEB - VERSAO 37
+AUTO BRILHO WEB - VERSAO 38
 
 ALTERACOES:
-- app.js / Financeiro e Contas a pagar: os campos de filtro (periodo, categoria e descricao) agora ficam recolhidos em "Filtros" e so abrem quando voce toca. O titulo mostra quantos filtros estao ativos, ex.: "Filtros (2 ativos)". O quadro "Resultado do filtro" continua aparecendo quando ha filtro aplicado.
-- app.js: novo campo "Descricao" nos filtros do Financeiro e de Contas a pagar (filtra pelo texto da descricao do lancamento e ja atualiza a soma enquanto voce digita). "Limpar filtros" tambem limpa a descricao.
-- style.css: estilo dos filtros recolhidos.
-- index.html / sw.js: versao v37 e cache atualizado.
+- app.js / Contas a pagar: novo botao "Futuras" ao lado de Todas, Pendentes do mes e Atrasadas. Ele mostra as contas em aberto com vencimento em meses futuros (ex.: 2027), que antes so apareciam usando o filtro de periodo. Tambem ha um quadro "Futuras" com o total no topo, e o aviso abaixo da lista informa quantas contas futuras existem e o valor.
+- index.html / sw.js: versao v38 e cache atualizado.
 
-ARQUIVOS PRESERVADOS: manifest.json, icon-192.png, icon-512.png.
+ARQUIVOS PRESERVADOS: manifest.json, icon-192.png, icon-512.png, style.css.
 
 IMPORTANTE:
 - Preserve o config.js que ja esta no GitHub (nao faz parte deste pacote).
-- Substitua no GitHub: app.js, index.html, style.css e sw.js. Mantenha os icones na mesma pasta.
+- Substitua no GitHub: app.js, index.html e sw.js (style.css e icones nao mudaram, mas estao no pacote). 
 - Depois, feche e reabra o aplicativo (ou toque em "Atualizar agora").

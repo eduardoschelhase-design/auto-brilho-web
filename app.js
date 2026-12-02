@@ -378,14 +378,17 @@ async function renderPayablesTable(){
   const inRange=d=>!!d&&(!payFrom||d>=payFrom)&&(!payTo||d<=payTo);
   const openRows=rows.filter(isOpen);
   const late=openRows.filter(isLate), pend=openRows.filter(isMonthPending);
-  const futureCount=openRows.length-late.length-pend.length;
+  const isFuture=r=>!isLate(r)&&!isMonthPending(r);
+  const future=openRows.filter(isFuture);
+  const futureCount=future.length;
   const sum=a=>a.reduce((n,r)=>n+Number(r.value||0),0);
   let base;
   if(rangeOn){
    base=openRows.filter(r=>inRange(dueOf(r)));
    if(payablesFilter==='late')base=base.filter(isLate);
    else if(payablesFilter==='pending')base=base.filter(isMonthPending);
-  }else base=payablesFilter==='late'?late:payablesFilter==='pending'?pend:[...late,...pend];
+   else if(payablesFilter==='future')base=base.filter(isFuture);
+  }else base=payablesFilter==='late'?late:payablesFilter==='pending'?pend:payablesFilter==='future'?future:[...late,...pend];
   if(payCat!=='all')base=base.filter(r=>catOf(r)===payCat);
   const pd=normalizeText(payDesc);
   if(pd)base=base.filter(r=>normalizeText(r.description).includes(pd));
@@ -396,19 +399,19 @@ async function renderPayablesTable(){
   const payActive=[rangeOn,payCat!=='all',!!pd].filter(Boolean).length;
   const filterBar=`<details class="return-editor filter-details" id="payFilters" ${payFiltersOpen?'open':''}><summary>Filtros${payActive?` (${payActive} ativo${payActive>1?'s':''})`:''}</summary><div class="filter-bar"><div class="field"><label for="payFrom">Vencimento de</label><input type="date" id="payFrom" value="${esc(payFrom)}"></div><div class="field"><label for="payTo">até</label><input type="date" id="payTo" value="${esc(payTo)}"></div><div class="field"><label for="payCat">Categoria</label><select id="payCat"><option value="all">Todas as categorias</option>${catList.map(c=>`<option value="${esc(c)}" ${payCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label for="payDesc">Descrição</label><input type="text" id="payDesc" value="${esc(payDesc)}" placeholder="Ex.: aluguel, boleto" autocomplete="off"></div><button type="button" class="secondary" id="payClear">Limpar filtros</button></div></details>`;
   const periodText=rangeOn?(payFrom&&payTo?`vencimento de ${dateBR(payFrom)} a ${dateBR(payTo)}`:payFrom?`vencimento a partir de ${dateBR(payFrom)}`:`vencimento até ${dateBR(payTo)}`):'';
-  const chipLabel=payablesFilter==='late'?'Atrasadas':payablesFilter==='pending'?'Pendentes do mês':'';
+  const chipLabel=payablesFilter==='late'?'Atrasadas':payablesFilter==='pending'?'Pendentes do mês':payablesFilter==='future'?'Futuras':'';
   const rawQ=$('searchInput').value.trim();
   const filtered=rangeOn||payCat!=='all'||!!q||!!pd;
   const filterDesc=[chipLabel,payCat!=='all'?payCat:'',pd?`descrição “${payDesc.trim()}”`:'',periodText,rawQ?`busca “${rawQ}”`:''].filter(Boolean).join(' · ');
   const fLate=open.filter(isLate), fRest=open.filter(r=>!isLate(r));
   const resultHtml=filtered?`<div class="filter-result"><div class="filter-result-head"><strong>Resultado do filtro · ${open.length} conta(s) em aberto</strong><span class="muted small">${esc(filterDesc||'Todas as contas em aberto')}</span></div><div class="dashboard-metrics"><div class="dashboard-metric"><span>Total no filtro</span><strong>${money(total)}</strong><small class="muted">${open.length} conta(s)</small></div>${fLate.length?`<div class="dashboard-metric"><span>Atrasadas</span><strong>${money(sum(fLate))}</strong><small class="muted">${fLate.length} conta(s)</small></div>`:''}${(fRest.length&&fLate.length)?`<div class="dashboard-metric"><span>A vencer</span><strong>${money(sum(fRest))}</strong><small class="muted">${fRest.length} conta(s)</small></div>`:''}</div></div>`:'';
-  const emptyMsg=filtered?'Nenhuma conta em aberto para o filtro escolhido.':payablesFilter==='late'?'Nenhuma conta atrasada.':payablesFilter==='pending'?'Nenhuma conta pendente neste mês.':'Nenhuma conta atrasada ou pendente neste mês.';
+  const emptyMsg=filtered?'Nenhuma conta em aberto para o filtro escolhido.':payablesFilter==='late'?'Nenhuma conta atrasada.':payablesFilter==='pending'?'Nenhuma conta pendente neste mês.':payablesFilter==='future'?'Nenhuma conta com vencimento em meses futuros.':'Nenhuma conta atrasada ou pendente neste mês.';
   $('tableWrap').innerHTML=`${filterBar}
-   <div class="filter-chips">${chip('all','Todas',late.length+pend.length)}${chip('pending','Pendentes do mês',pend.length)}${chip('late','Atrasadas',late.length)}</div>
+   <div class="filter-chips">${chip('all','Todas',late.length+pend.length)}${chip('pending','Pendentes do mês',pend.length)}${chip('late','Atrasadas',late.length)}${chip('future','Futuras',future.length)}</div>
    ${resultHtml}
-   <div class="dashboard-metrics" style="margin-bottom:14px"><div class="dashboard-metric"><span>Atrasadas</span><strong>${money(sum(late))}</strong></div><div class="dashboard-metric"><span>Pendentes do mês</span><strong>${money(sum(pend))}</strong></div><div class="dashboard-metric"><span>Total da lista</span><strong>${money(total)}</strong></div></div>
+   <div class="dashboard-metrics" style="margin-bottom:14px"><div class="dashboard-metric"><span>Atrasadas</span><strong>${money(sum(late))}</strong></div><div class="dashboard-metric"><span>Pendentes do mês</span><strong>${money(sum(pend))}</strong></div><div class="dashboard-metric"><span>Futuras</span><strong>${money(sum(future))}</strong></div><div class="dashboard-metric"><span>Total da lista</span><strong>${money(total)}</strong></div></div>
    ${open.length?`<div class="table-scroll"><table><thead><tr><th>Vencimento</th><th>Categoria</th><th>Subcategoria</th><th>Descrição</th><th>Valor</th><th>Ações</th></tr></thead><tbody>${open.map(r=>`<tr><td>${dueOf(r)?dateBR(dueOf(r)):'Sem vencimento'}${isLate(r)?' <span class="late-badge">Atrasada</span>':''}</td><td>${esc(r.category||'—')}</td><td>${esc(r.subcategory||'—')}</td><td>${esc(r.description||'')}${r.recurrenceNumber?` <span class="muted small">(${r.recurrenceNumber}/${r.recurrenceTotal})</span>`:''}</td><td>${money(r.value)}</td><td><button class="action" data-pay="${r.id}">Confirmar pagamento</button> <button class="action" data-edit="${r.id}">Editar</button> <button class="action" data-delete="${r.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">${emptyMsg}</div>`}
-   ${(futureCount&&!rangeOn)?`<p class="muted small">${futureCount} conta(s) com vencimento em meses futuros não aparecem nesta lista. Use o filtro de vencimento para vê-las.</p>`:''}`;
+   ${(futureCount&&!rangeOn&&payablesFilter!=='future')?`<p class="muted small">${futureCount} conta(s) com vencimento em meses futuros (${money(sum(future))}) não aparecem em "Todas". Toque em "Futuras" para vê-las.</p>`:''}`;
   $('tableWrap').querySelectorAll('[data-pfilter]').forEach(b=>b.onclick=()=>{payablesFilter=b.dataset.pfilter;renderPayablesTable();});
   const fixRange=()=>{if(payFrom&&payTo&&payFrom>payTo){const t=payFrom;payFrom=payTo;payTo=t;}};
   $('payFrom').onchange=e=>{payFrom=e.target.value||'';fixRange();renderPayablesTable();};
