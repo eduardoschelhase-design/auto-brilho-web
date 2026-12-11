@@ -1,12 +1,15 @@
-AUTO BRILHO WEB - VERSAO 38
+AUTO BRILHO WEB - VERSAO 39
 
 ALTERACOES:
-- app.js / Contas a pagar: novo botao "Futuras" ao lado de Todas, Pendentes do mes e Atrasadas. Ele mostra as contas em aberto com vencimento em meses futuros (ex.: 2027), que antes so apareciam usando o filtro de periodo. Tambem ha um quadro "Futuras" com o total no topo, e o aviso abaixo da lista informa quantas contas futuras existem e o valor.
-- index.html / sw.js: versao v38 e cache atualizado.
+- app.js / Financeiro: novo quadro "Resumo por forma de pagamento" (recolhido; o titulo ja mostra as entradas em Pix, Dinheiro e Cartao). Ao abrir: visao Mensal (segue o mes escolhido no Financeiro) ou Anual (escolha o ano). Mostra, por forma de pagamento (Pix, Dinheiro, Cartao e Outros, quando houver), as Entradas (com a barrinha de participacao %), as Saidas e o Saldo, com o total. Na visao Anual aparece tambem a tabela mes a mes, com os botoes Entradas / Saidas / Saldo. Quando ha taxa de cartao, mostra o total de taxas e o valor liquido do cartao. Considera apenas o que ja foi recebido/pago, pela data do pagamento.
+- app.js / Inicio do app: corrigida a mistura de informacoes de abas diferentes ao abrir. Antes, enquanto o app carregava, aparecia por alguns instantes a tela padrao com paineis de abas distintas juntos (Relatorios com Clientes, por exemplo). Agora abre com a tela neutra "Carregando..." e a conciliacao dos servicos do funcionario passou a rodar depois de a tela aparecer.
+- app.js / Todas as abas: se uma tela demora a carregar e voce troca de aba, o resultado atrasado nao e mais escrito por cima da aba atual (inclui o painel de notificacoes de Contas a pagar, que podia aparecer em outra aba). Ao trocar de aba aparece "Carregando..." em vez do conteudo da aba anterior.
+- style.css: estilo do resumo por forma de pagamento.
+- index.html / sw.js: estado inicial neutro, versao v39 e cache atualizado.
 
-ARQUIVOS PRESERVADOS: manifest.json, icon-192.png, icon-512.png, style.css.
+ARQUIVOS PRESERVADOS: manifest.json, icon-192.png, icon-512.png.
 
 IMPORTANTE:
 - Preserve o config.js que ja esta no GitHub (nao faz parte deste pacote).
-- Substitua no GitHub: app.js, index.html e sw.js (style.css e icones nao mudaram, mas estao no pacote). 
+- Substitua no GitHub: app.js, index.html, style.css e sw.js. Mantenha os icones na mesma pasta.
 - Depois, feche e reabra o aplicativo (ou toque em "Atualizar agora").

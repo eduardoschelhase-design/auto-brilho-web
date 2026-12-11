@@ -363,6 +363,7 @@ function renderPayConfirmForm(r){
 async function renderPayablesTable(){
  try{
   const rows=await all('expenses');
+  if(active!=='payables')return;
   const q=normalizeText($('searchInput').value);
   const today=localISODate(), monthKey=today.slice(0,7);
   const isOpen=r=>r.paymentStatus==='Em aberto'||r.paymentStatus==='Pendente';
@@ -1142,7 +1143,9 @@ async function renderTable(){
  const m=modules[active];
 
  try{
+  const tabAtStart=active;
   const rows=await all(m.store);
+  if(active!==tabAtStart)return;
   rows.sort((a,b)=>String(b.date||b.dueDate||'').localeCompare(String(a.date||a.dueDate||'')));
   const q=$('searchInput').value.trim().toLocaleLowerCase('pt-BR');
 
@@ -1159,6 +1162,7 @@ async function renderTable(){
   }
 
   const readyLinks=active==='services'?await buildReadyLinks(filtered.slice(0,200)):new Map();
+  if(active!==tabAtStart)return;
   $('tableWrap').innerHTML=`
   <table>
    <thead>
@@ -1881,21 +1885,37 @@ function subscribeRealtime(){
 }
 
 let appEntering=false;
+// v39: ao abrir (ou ao entrar de novo), mostra só um "Carregando…" neutro: nada de painéis de outras abas.
+function resetShellForBoot(){
+ try{
+  $('formWrap').innerHTML='';$('formWrap').classList.add('hidden');$('formWrap').style.display='none';
+  $('reportsPanel').classList.add('hidden');$('mainPanel').classList.remove('hidden');
+  $('stats').classList.add('hidden');
+  $('sectionEyebrow').textContent='RESUMO DO NEGÓCIO';$('sectionTitle').textContent='Início';
+  $('addBtn').classList.add('hidden');$('searchInput').parentElement.classList.add('hidden');
+  $('tableWrap').innerHTML='<div class="empty">Carregando…</div>';
+ }catch(e){console.error(e);}
+}
 async function enterApp(){
  if(appEntering)return;
  appEntering=true;
  try{
+  resetShellForBoot();
   showApp(true);
   try{const {data:{session}}=await sbClient.auth.getSession();applySession(session&&session.user);}catch(e){console.error('Não foi possível ler o perfil do usuário:',e);}
   if(isEmployee()){if(!EMPLOYEE_TABS.includes(active))active='services';}
-  else{await reconcileEmployeeServices();}
   const restored=restoreUiStateOnce();
   if(isEmployee()&&!EMPLOYEE_TABS.includes(active))active='services';
   renderTabs();
   restoringState=true;renderSection();restoringState=false;
   appActive=true;
   if(restored)finishRestore(restored);
-  if(!isEmployee()){await renderStats();await checkPayablesNotifications();}
+  if(!isEmployee()){
+   // A conciliação (rede) agora roda DEPOIS de a tela aparecer; se houve ajuste, a tela é atualizada.
+   const reconciled=await reconcileEmployeeServices();
+   if(reconciled>0){invalidateCache();try{if(active==='home')await renderHomePanel();else if(active==='dashboard')await renderDashboards();else if(active==='reports')await renderFinancialMovement();else if(active==='pending')await renderPendingPaymentsTable();else await renderTable();}catch(e){console.error(e);}}
+   await renderStats();await checkPayablesNotifications();
+  }
   subscribeRealtime();
  }finally{
   appEntering=false;
@@ -2151,11 +2171,12 @@ renderSection=function(){
  $('searchInput').parentElement.classList.toggle('hidden',home||dashboard);
  $('addBtn').textContent=active==='clients'?'+ Novo cliente':active==='payables'?'+ Nova conta a pagar':active==='payments'?'+ Outra entrada':active==='credits'?'+ Nova recarga':active==='expenses'?'+ Nova despesa':'+ Novo '+(modules[active]?.singular||'registro');
  $('searchInput').value='';$('searchInput').placeholder=active==='clients'?'Buscar por nome ou placa…':active==='payments'?'Buscar por nome, descrição, categoria ou forma…':active==='retorno'?'Buscar por nome, telefone ou placa…':active==='services'?'Buscar por placa, cliente ou serviço…':active==='credits'?'Buscar cliente…':active==='payables'?'Buscar por descrição, categoria ou fornecedor…':'Buscar neste cadastro…';
+ $('tableWrap').innerHTML='<div class="empty">Carregando…</div>';
  if(home)renderHomePanel();else if(dashboard)renderDashboards();else if(active==='pending')renderPendingPaymentsTable();else renderTable();
 };
 
 async function renderHomePanel(){
- try{const [services,payments,expenses]=await Promise.all([all('services'),all('payments'),all('expenses')]);const today=localISODate();const due=expenses.filter(isDueAlert);const todayServices=services.filter(s=>s.date===today&&s.status==='Concluído');const todayReceived=payments.filter(p=>p.date===today&&p.status==='Pago').reduce((n,p)=>n+Number(p.value||0),0);
+ try{const [services,payments,expenses]=await Promise.all([all('services'),all('payments'),all('expenses')]);if(active!=='home')return;const today=localISODate();const due=expenses.filter(isDueAlert);const todayServices=services.filter(s=>s.date===today&&s.status==='Concluído');const todayReceived=payments.filter(p=>p.date===today&&p.status==='Pago').reduce((n,p)=>n+Number(p.value||0),0);
  $('tableWrap').innerHTML=`<div class="home-quick-actions"><button class="primary" data-home-action="services">+ Novo serviço</button><button class="secondary" data-home-action="pending">Pagamentos pendentes</button><button class="secondary" data-home-action="payables">Contas a pagar</button><button class="secondary" data-home-action="reports">Relatórios</button></div>${goalCardHtml(services,payments,expenses)}<div class="dashboard-metrics"><div class="dashboard-metric"><span>Serviços concluídos hoje</span><strong>${todayServices.length}</strong></div><div class="dashboard-metric"><span>Recebido hoje</span><strong>${money(todayReceived)}</strong></div><div class="dashboard-metric"><span>Contas a vencer / atrasadas</span><strong>${due.length}</strong></div></div><p class="dashboard-footnote">O painel inicial mostra apenas os principais indicadores e atalhos. Análises, metas e controles detalhados ficam na aba Dashboards.</p>`;
  $('tableWrap').querySelectorAll('[data-home-action]').forEach(b=>b.onclick=()=>{active=b.dataset.homeAction;renderTabs();renderSection();if(active==='services')renderServiceForm();});
  }catch(err){$('tableWrap').innerHTML='<div class="empty">Não foi possível carregar o resumo inicial.</div>';console.error(err);}
@@ -2188,6 +2209,7 @@ renderClientVehicleForm=function(v={}){
 renderClientVehicleTable=async function(){
  try{
   const [clients,vehicles,services]=await Promise.all([all('clients'),all('vehicles'),all('services')]);
+  if(active!=='clients')return;
   const rawQ=$('searchInput').value, q=normalizeText(rawQ), plateQ=normalizePlate(rawQ);
   if(cadastroView==='dups'){await renderDuplicatesPanel();return;}
   // Índices montados uma única vez (antes: cada cliente filtrava todos os veículos e serviços).
@@ -2225,7 +2247,7 @@ renderClientVehicleTable=async function(){
 };
 
 async function renderPendingPaymentsTable(){
- try{const rows=(await all('payments')).filter(p=>p.status==='Pendente');const q=normalizeText($('searchInput').value);const list=rows.filter(p=>!q||normalizeText([p.client,p.description,p.method].join(' ')).includes(q));const total=list.reduce((n,p)=>n+Number(p.value||0),0);
+ try{const rows=(await all('payments')).filter(p=>p.status==='Pendente');if(active!=='pending')return;const q=normalizeText($('searchInput').value);const list=rows.filter(p=>!q||normalizeText([p.client,p.description,p.method].join(' ')).includes(q));const total=list.reduce((n,p)=>n+Number(p.value||0),0);
  $('tableWrap').innerHTML=`<div class="dashboard-metrics"><div class="dashboard-metric"><span>Pagamentos pendentes</span><strong>${list.length}</strong></div><div class="dashboard-metric"><span>Total pendente</span><strong>${money(total)}</strong></div></div>${list.length?`<div class="table-scroll"><table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${list.map(p=>`<tr><td>${dateBR(p.date)}</td><td>${esc(p.client)}</td><td>${esc(p.description)}</td><td>${money(p.value)}</td><td><button class="action" data-settle="${p.id}">Atualizar pagamento</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum pagamento pendente.</div>'}`;
  $('tableWrap').querySelectorAll('[data-settle]').forEach(b=>b.onclick=async()=>{const p=list.find(x=>x.id===b.dataset.settle);const method=prompt('Forma de pagamento: Pix, Dinheiro, Cartão, Cartão de débito, Cartão de crédito, Transferência ou Outro.','Pix');if(method===null)return;const allowed=['Pix','Dinheiro','Cartão','Cartão de débito','Cartão de crédito','Transferência','Outro'].find(x=>normalizeText(x)===normalizeText(method));if(!allowed){showToast('Forma de pagamento inválida.');return;}try{const date=localISODate();if(p.serviceId){const ss=await all('services'),s=ss.find(x=>x.id===p.serviceId);if(s){const updated=await save('services',{...s,paymentStatus:'Recebido',paymentMethod:allowed,receivedDate:date});await syncServicePayment(updated);}else{await save('payments',{...p,status:'Pago',method:allowed,date});}}else{await save('payments',{...p,status:'Pago',method:allowed,date});}showToast('Pagamento atualizado e receita conciliada.');await renderPendingPaymentsTable();await renderStats();await renderFinancialMovement();}catch(err){showToast('Erro ao atualizar: '+err.message);}});
  }catch(err){$('tableWrap').innerHTML='<div class="empty">Não foi possível carregar os pagamentos pendentes.</div>';}}
@@ -2270,6 +2292,7 @@ async function checkPayablesNotifications(){
 
 async function renderPayablesWithNotificationSettings(){
  await originalRenderPayablesTable();
+ if(active!=='payables')return;
  const target=$('tableWrap');
  if(!target)return;
  const settings=getLocalSettings();
@@ -2512,6 +2535,7 @@ function svcBounds(){
 async function renderServicesPanel(){
  try{
   const services=await all('services');
+  if(active!=='services')return;
   const rawQ=$('searchInput').value, q=normalizeText(rawQ), plateQ=normalizePlate(rawQ);
   const searching=!!q;
   const [from,to]=svcBounds();
@@ -2526,6 +2550,7 @@ async function renderServicesPanel(){
   const list=base.filter(s=>svcStatus==='all'||stOf(s)===svcStatus).sort(cmp);
   const shown=list.slice(0,100);
   const links=await buildReadyLinks(shown);
+  if(active!=='services')return;
   const rangeChip=(k,label)=>`<button type="button" class="filter-chip ${!searching&&svcRange===k?'active':''}" data-srange="${k}">${label}</button>`;
   const stChip=(k,label,n)=>`<button type="button" class="filter-chip ${svcStatus===k?'active':''}" data-sstatus="${k}">${label} (${n})</button>`;
   const multiDay=searching||from!==to;
@@ -2737,6 +2762,7 @@ async function renderDuplicatesPanel(){
  try{
   invalidateCache();
   const [clients,vehicles,services]=await Promise.all([all('clients'),all('vehicles'),all('services')]);
+  if(active!=='clients')return;
   const ignored=dupIgnored();
   const all$=findDuplicateGroups(clients,vehicles),groups=all$.filter(g=>!ignored.has(g.id));
   const svcCount=n=>services.filter(s=>sameClient(s.client,n)).length;
@@ -2875,6 +2901,7 @@ let creditsFilter='with', creditsOpen=new Set();
 async function renderCreditsPanel(){
  try{
   const [payments,clients]=await Promise.all([all('payments'),all('clients')]);
+  if(active!=='credits')return;
   const q=normalizeText($('searchInput').value);
   const names=new Map();
   payments.forEach(p=>{if(p.kind==='credito'||(p.status==='Crédito'&&isCreditMethod(p.method))){const k=normalizeText(p.client);if(k&&!names.has(k))names.set(k,p.client);}});
@@ -3011,6 +3038,7 @@ async function renderDashboardsV25(){
  target.innerHTML='<div class="dashboard-loading">Carregando indicadores da nuvem...</div>';
  try{
   const [services,payments,allExpenses]=await Promise.all([all('services'),all('payments'),all('expenses')]);
+  if(active!=='dashboard')return;
   const P=dashPeriod(dashRange);
   const inR=(d,a,b)=>{d=String(d||'').slice(0,10);return !!d&&d>=a&&d<=b;};
   const isPaidExp=e=>e.paymentStatus!=='Em aberto'&&e.paymentStatus!=='Pendente';
@@ -3137,6 +3165,7 @@ function downloadWorkbook(sheets,filename){
 async function renderExpensesPanel(){
  try{
   const all$=await all('expenses');
+  if(active!=='expenses')return;
   const key=expMonthKey(),q=normalizeText($('searchInput').value);
   const isPaid=e=>e.paymentStatus!=='Em aberto'&&e.paymentStatus!=='Pendente';
   const dateOf=e=>isPaid(e)?(e.date||e.paidAt||''):(e.dueDate||e.date||'');
@@ -3656,10 +3685,56 @@ async function setupExcelImport(){
 /* ===== FINANCEIRO: resumo de entradas e saídas + outras entradas (v19) ===== */
 let financeMonth='', financeKind='all', financeCfgOpen=false;
 let financeFrom='', financeTo='', financeCat='all', financeDesc='', financeFiltersOpen=false, filterDescTimer=null;
+// v39: resumo por forma de pagamento (Pix, dinheiro, cartão), mensal e anual.
+let fmView='month', fmYear='', fmFlow='in', fmOpen=false;
+function methodGroupOf(m){
+ const t=normalizeText(m);
+ if(t.includes('pix'))return 'Pix';
+ if(t.includes('dinheiro')||t.includes('especie'))return 'Dinheiro';
+ if(t.includes('automatico'))return 'Outros';
+ if(t.includes('cart')||t.includes('debito')||t.includes('credito'))return 'Cartão';
+ return 'Outros';
+}
+function methodSummaryHtml(payments,expenses,key){
+ const G=['Pix','Dinheiro','Cartão','Outros'];
+ const MN=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+ // Só entra o que já foi recebido/pago, pela data do pagamento.
+ const inRows=payments.filter(p=>p.status==='Pago').map(p=>({d:String(p.date||'').slice(0,10),g:methodGroupOf(p.method),v:Number(p.value||0),fee:Number(feeOf(p)||0)}));
+ const outRows=expenses.filter(e=>e.paymentStatus==='Pago').map(e=>({d:String(e.date||e.paidAt||'').slice(0,10),g:methodGroupOf(e.payment),v:Number(e.value||0)}));
+ const years=[...new Set([...inRows,...outRows].map(r=>r.d.slice(0,4)).filter(y=>/^\d{4}$/.test(y)).concat([key.slice(0,4)]))].sort().reverse();
+ const year=years.includes(fmYear)?fmYear:key.slice(0,4);
+ const yearMode=fmView==='year';
+ const inP=yearMode?(d=>d.slice(0,4)===year):(d=>d.slice(0,7)===key);
+ const tally=(rows,pred)=>{const o={};G.forEach(g=>{o[g]=0;});rows.forEach(r=>{if(pred(r.d))o[r.g]+=r.v;});return o;};
+ const tin=tally(inRows,inP), tout=tally(outRows,inP);
+ const sumO=o=>G.reduce((n,g)=>n+o[g],0);
+ const totIn=sumO(tin), totOut=sumO(tout);
+ const show=G.filter(g=>g!=='Outros'||tin[g]||tout[g]);
+ const label=yearMode?`ano de ${year}`:new Date(Number(key.slice(0,4)),Number(key.slice(5,7))-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+ const share=v=>totIn>0?Math.round(v/totIn*100):0;
+ const rowsHtml=show.map(g=>`<tr><td><strong>${g}</strong></td><td>${money(tin[g])}<span class="mbar"><i style="width:${share(tin[g])}%"></i></span><small class="muted">${share(tin[g])}% das entradas</small></td><td>${money(tout[g])}</td><td>${money(tin[g]-tout[g])}</td></tr>`).join('');
+ const feeCard=inRows.filter(r=>r.g==='Cartão'&&inP(r.d)).reduce((n,r)=>n+r.fee,0);
+ const feeNote=feeCard>0?`<p class="muted small">Taxas de cartão no período: ${money(feeCard)} · entradas no cartão líquidas das taxas: ${money(tin['Cartão']-feeCard)}.</p>`:'';
+ const outrosNote=show.includes('Outros')?'<p class="muted small">Outros = transferência, débito automático e demais formas.</p>':'';
+ const teaser=['Pix','Dinheiro','Cartão'].map(g=>`${g} ${money(tin[g])}`).join(' · ');
+ const chipB=(attr,val,cur,txt)=>`<button type="button" class="filter-chip ${cur===val?'active':''}" data-${attr}="${val}">${txt}</button>`;
+ const yearSel=yearMode?`<select id="fmYear" aria-label="Ano">${years.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}</option>`).join('')}</select>`:'';
+ let monthly='';
+ if(yearMode){
+  const cell=(g,ym)=>{const a=inRows.filter(r=>r.g===g&&r.d.slice(0,7)===ym).reduce((n,r)=>n+r.v,0),b=outRows.filter(r=>r.g===g&&r.d.slice(0,7)===ym).reduce((n,r)=>n+r.v,0);return fmFlow==='in'?a:fmFlow==='out'?b:a-b;};
+  const ymOf=i=>year+'-'+String(i+1).padStart(2,'0');
+  const body=MN.map((mn,i)=>{const vals=show.map(g=>cell(g,ymOf(i)));const tot=vals.reduce((n,x)=>n+x,0);return `<tr><td>${mn}</td>${vals.map(v=>`<td>${v?money(v):'—'}</td>`).join('')}<td><strong>${tot?money(tot):'—'}</strong></td></tr>`;}).join('');
+  const colTot=show.map(g=>MN.reduce((n,_,i)=>n+cell(g,ymOf(i)),0));
+  monthly=`<h4 class="fm-sub">Mês a mês em ${year}</h4><div class="filter-chips">${chipB('fmflow','in',fmFlow,'Entradas')}${chipB('fmflow','out',fmFlow,'Saídas')}${chipB('fmflow','net',fmFlow,'Saldo')}</div><div class="table-scroll"><table><thead><tr><th>Mês</th>${show.map(g=>`<th>${g}</th>`).join('')}<th>Total</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th>Ano</th>${colTot.map(v=>`<th>${money(v)}</th>`).join('')}<th>${money(colTot.reduce((n,x)=>n+x,0))}</th></tr></tfoot></table></div>`;
+ }
+ return `<details class="return-editor filter-details method-summary" id="financeMethods" ${fmOpen?'open':''}><summary>Resumo por forma de pagamento<small class="muted"> · entradas ${yearMode?'do ano':'do mês'}: ${teaser}</small></summary><div class="fm-head"><div class="filter-chips">${chipB('fmview','month',fmView,'Mensal')}${chipB('fmview','year',fmView,'Anual')}</div>${yearSel}</div><p class="muted small">Referente a ${label}. Considera só entradas recebidas e saídas pagas, pela data do pagamento.</p><div class="table-scroll"><table><thead><tr><th>Forma</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead><tbody>${rowsHtml}</tbody><tfoot><tr><th>Total</th><th>${money(totIn)}</th><th>${money(totOut)}</th><th>${money(totIn-totOut)}</th></tr></tfoot></table></div>${feeNote}${outrosNote}${monthly}</details>`;
+}
+
 const otherIncomeMethods=['Pix','Dinheiro','Cartão','Cartão de débito','Cartão de crédito','Transferência','Outro'];
 async function renderFinancePanel(){
  try{
   const [payments,expenses,servicesAll]=await Promise.all([all('payments'),all('expenses'),all('services')]);
+  if(active!=='payments')return;
   const key=financeMonth||localISODate().slice(0,7);
   const q=normalizeText($('searchInput').value);
   const rangeOn=!!(financeFrom||financeTo);
@@ -3712,6 +3787,7 @@ async function renderFinancePanel(){
   const catOpt=c=>`<option value="${esc(c)}" ${financeCat===c?'selected':''}>${esc(c)}</option>`;
   const finActive=[rangeOn,financeCat!=='all',!!fd].filter(Boolean).length;
   const filterBarHtml=`<details class="return-editor filter-details" id="financeFilters" ${financeFiltersOpen?'open':''}><summary>Filtros${finActive?` (${finActive} ativo${finActive>1?'s':''})`:''}</summary><div class="filter-bar"><div class="field"><label for="financeFrom">De</label><input type="date" id="financeFrom" value="${esc(financeFrom)}"></div><div class="field"><label for="financeTo">Até</label><input type="date" id="financeTo" value="${esc(financeTo)}"></div><div class="field"><label for="financeCat">Categoria</label><select id="financeCat"><option value="all">Todas as categorias</option><optgroup label="Saídas">${outCatList.map(catOpt).join('')}</optgroup><optgroup label="Entradas">${inCatList.map(catOpt).join('')}</optgroup></select></div><div class="field"><label for="financeDesc">Descrição</label><input type="text" id="financeDesc" value="${esc(financeDesc)}" placeholder="Ex.: PGTO Maria" autocomplete="off"></div><button type="button" class="secondary" id="financeClear">Limpar filtros</button></div>${rangeOn?'<p class="muted small" style="margin:6px 0 0">Período livre ativo: o mês escolhido acima é ignorado.</p>':''}</details>`;
+  const methodsHtml=methodSummaryHtml(payments,expenses,key);
   const chipsHtml=`<div class="filter-chips">${chip('all','Todas')}${chip('in','Entradas')}${chip('out','Saídas')}${chip('other','Outras entradas')}</div>`;
   const subLine=r=>{const p=[r.dir==='out'?r.cat:'',r.person,r.method].filter(Boolean).map(esc);if(r.fee>0)p.push('taxa '+money(r.fee));if(r.interest>=0.01)p.push('juros/multa '+money(r.interest));else if(r.interest<=-0.01)p.push('desconto '+money(-r.interest));return p.length?`<br><small class="muted">${p.join(' · ')}</small>`:'';};
 const pctText=v=>String(Number(v||0)).replace('.',',');
@@ -3720,6 +3796,7 @@ const pctText=v=>String(Number(v||0)).replace('.',',');
    ${filterBarHtml}
    ${chipsHtml}
    ${resultHtml}
+   ${methodsHtml}
    ${settingsHtml}
    <div class="dashboard-metrics compact" style="margin-bottom:14px"><div class="dashboard-metric"><span>Entradas recebidas</span><strong>${money(received)}</strong><small class="muted">Serviços ${money(receivedServices)} · Outras ${money(receivedOther)} · Recargas ${money(receivedCredit)}</small></div><div class="dashboard-metric"><span>Saídas pagas</span><strong>${money(spent)}</strong></div><div class="dashboard-metric"><span>Taxas de cartão</span><strong>${money(feeTotal)}</strong><small class="muted">Entradas líquidas ${money(received-feeTotal)}</small></div><div class="dashboard-metric"><span>Resultado ${rangeOn?'do período':'do mês'} (após taxas)</span><strong class="${received-feeTotal-spent<0?'amount-out':'amount-in'}">${money(received-feeTotal-spent)}</strong></div><div class="dashboard-metric"><span>Extras vendidos</span><strong>${money(extrasTotalMonth)}</strong><small class="muted">${extrasMonth.length} serviço(s) com extra</small></div><div class="dashboard-metric"><span>A receber</span><strong>${money(toReceive)}</strong></div><div class="dashboard-metric"><span>A pagar (vence ${rangeOn?'no período':'no mês'})</span><strong>${money(toPay)}</strong></div></div>
    <p class="muted small">Movimento ${rangeOn?esc(periodText):'de '+esc(monthLabel)}. Entradas de serviços são lançadas em Serviços e saídas em Despesas / Contas a pagar; aqui você acompanha tudo e lança outras entradas.</p>
@@ -3738,6 +3815,10 @@ const pctText=v=>String(Number(v||0)).replace('.',',');
   };
   $('financeClear').onclick=()=>{financeFrom='';financeTo='';financeCat='all';financeDesc='';financeKind='all';$('searchInput').value='';renderFinancePanel();};
   $('financeFilters').ontoggle=()=>{financeFiltersOpen=$('financeFilters').open;};
+  $('financeMethods').ontoggle=()=>{fmOpen=$('financeMethods').open;};
+  $('tableWrap').querySelectorAll('[data-fmview]').forEach(b=>b.onclick=()=>{fmView=b.dataset.fmview;fmOpen=true;renderFinancePanel();});
+  $('tableWrap').querySelectorAll('[data-fmflow]').forEach(b=>b.onclick=()=>{fmFlow=b.dataset.fmflow;fmOpen=true;renderFinancePanel();});
+  if($('fmYear'))$('fmYear').onchange=e=>{fmYear=e.target.value;fmOpen=true;renderFinancePanel();};
   $('financeDesc').oninput=e=>{
    financeDesc=e.target.value;clearTimeout(filterDescTimer);
    filterDescTimer=setTimeout(async()=>{financeFiltersOpen=true;await renderFinancePanel();const el=$('financeDesc');if(el){el.focus();try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){}}},450);
@@ -3811,6 +3892,7 @@ function returnMessage(template,entry){
 async function renderReturnPanel(){
  try{
   const [clients,vehicles,services]=await Promise.all([all('clients'),all('vehicles'),all('services')]);
+  if(active!=='retorno')return;
   const today=localISODate();
   const daysBetween=d=>Math.round((new Date(today+'T12:00:00')-new Date(d+'T12:00:00'))/86400000);
   const isDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''));

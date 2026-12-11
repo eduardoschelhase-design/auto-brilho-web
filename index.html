@@ -8,14 +8,14 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=39">
 <title>Auto Brilho | Gestão</title>
 </head>
 <body>
 <header class="topbar">
  <button id="menuToggle" class="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="tabs">☰</button>
  <div class="brandmark"><img src="icon-192.png" alt="Auto Brilho" width="52" height="52"></div>
- <div><strong>Auto Brilho</strong><small>Gestão automotiva · v38</small></div>
+ <div><strong>Auto Brilho</strong><small>Gestão automotiva · v39</small></div>
  <button id="logoutBtn" class="install hidden" type="button">Sair</button>
  <button id="installBtn" class="install hidden" type="button">Instalar</button>
 </header>
@@ -50,16 +50,16 @@
 </section>
 <div id="appShell" class="hidden">
  <main>
-  <section class="stats" id="stats"></section>
+  <section class="stats hidden" id="stats"></section>
   <nav class="tabs" id="tabs" aria-label="Seções"></nav>
   <div id="menuBackdrop" class="menu-backdrop" aria-hidden="true"></div>
   <section class="panel" id="mainPanel">
-   <div class="panel-head"><div><p class="eyebrow" id="sectionEyebrow">GESTÃO</p><h2 id="sectionTitle">Clientes</h2></div><button id="addBtn" class="primary" type="button">+ Novo cadastro</button></div>
+   <div class="panel-head"><div><p class="eyebrow" id="sectionEyebrow">RESUMO DO NEGÓCIO</p><h2 id="sectionTitle">Início</h2></div><button id="addBtn" class="primary hidden" type="button">+ Novo cadastro</button></div>
    <div id="formWrap" class="form-wrap hidden"></div>
-   <div class="tools"><input id="searchInput" type="search" placeholder="Buscar neste cadastro…" aria-label="Buscar"><button id="refreshBtn" class="secondary" type="button">Atualizar</button></div>
-   <div id="tableWrap" class="table-wrap"></div>
+   <div class="tools hidden"><input id="searchInput" type="search" placeholder="Buscar neste cadastro…" aria-label="Buscar"><button id="refreshBtn" class="secondary" type="button">Atualizar</button></div>
+   <div id="tableWrap" class="table-wrap"><div class="empty">Carregando…</div></div>
   </section>
-  <section class="panel reports" id="reportsPanel">
+  <section class="panel reports hidden" id="reportsPanel">
    <div class="panel-head"><div><p class="eyebrow">DADOS DO NEGÓCIO</p><h2>Relatórios Excel</h2><p class="muted">Importe seu histórico Excel, confira o movimento financeiro e gere relatórios.</p></div><span class="excel-mark">XLSX</span></div>
    <div class="field"><label for="importExcelFile">Importar histórico de uma planilha Excel (.xlsx ou .xls)</label><input id="importExcelFile" type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
    <p class="small muted" id="importLimitNote"></p>
@@ -79,7 +79,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 <script>
 (()=>{
  const toggle=document.getElementById('menuToggle');
@@ -107,7 +107,7 @@ if('serviceWorker' in navigator){
   document.body.appendChild(b);
   document.getElementById('updateNow').onclick=()=>location.reload();
  });
- window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=38').then(reg=>{
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=39').then(reg=>{
   if(reg&&reg.update)document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{});});
  }).catch(err=>console.error('Falha ao atualizar o aplicativo:',err)));
 }
