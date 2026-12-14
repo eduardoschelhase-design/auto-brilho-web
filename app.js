@@ -2419,7 +2419,7 @@ async function exportExcel(){
 /* ===== v21: perfis de acesso, configurações, taxas, meta, extras e aviso de pronto ===== */
 const EMPLOYEE_TABS=['clients','retorno','services'];
 const READY_STATUS='Pronto para retirada';
-const APP_DEFAULT_SETTINGS={fees:{'Pix':0,'Cartão':0,'Cartão de débito':0,'Cartão de crédito':0},goal:{monthly:0},feesSince:''};
+const APP_DEFAULT_SETTINGS={fees:{'Pix':0,'Cartão':0,'Cartão de débito':0,'Cartão de crédito':0},goal:{monthly:0,services:0},feesSince:''};
 let appSettings=JSON.parse(JSON.stringify(APP_DEFAULT_SETTINGS));
 let currentRole='dono';
 const isEmployee=()=>currentRole==='funcionario';
@@ -2468,16 +2468,43 @@ async function reconcileEmployeeServices(){
 
 function goalCardHtml(services,payments,expenses){
  const goal=Number(appSettings.goal&&appSettings.goal.monthly||0)||localDailyGoal();
+ const goalSvc=Math.round(Number(appSettings.goal&&appSettings.goal.services||0))||0;
  const today=localISODate(),key=today.slice(0,7);
  const [Y,M,D]=today.split('-').map(Number);const daysInMonth=new Date(Y,M,0).getDate();
  const inMonth=d=>String(d||'').slice(0,7)===key;
- const revenue=services.filter(s=>s.status==='Concluído'&&inMonth(s.date)).reduce((n,s)=>n+Number(s.value||0),0)+payments.filter(p=>!p.serviceId&&p.kind!=='credito'&&p.status==='Pago'&&inMonth(p.date)).reduce((n,p)=>n+Number(p.value||0),0);
+ // v40: a meta considera SOMENTE serviços concluídos; "outras entradas" não entram na meta.
+ const done=services.filter(s=>s.status==='Concluído'&&inMonth(s.date));
+ const revenue=done.reduce((n,s)=>n+Number(s.value||0),0);
+ const count=done.length,ticket=count?revenue/count:0;
+ const otherIn=payments.filter(p=>!p.serviceId&&p.kind!=='credito'&&p.status==='Pago'&&inMonth(p.date)).reduce((n,p)=>n+Number(p.value||0),0);
  const monthExpenses=expenses.filter(e=>e.paymentStatus==='Pago'?inMonth(e.date||e.paidAt):((e.paymentStatus==='Em aberto'||e.paymentStatus==='Pendente')&&inMonth(e.dueDate))).reduce((n,e)=>n+Number(e.value||0),0);
- const cover=monthExpenses>0?(revenue>=monthExpenses?`O faturamento já cobre as despesas do mês (${money(monthExpenses)}).`:`Faltam ${money(monthExpenses-revenue)} para cobrir as despesas do mês (${money(monthExpenses)}).`):'';
- if(!goal)return `<div class="goal-card"><strong>Meta do mês</strong><p class="muted small">Faturado no mês: ${money(revenue)}. Defina a meta em Financeiro → “Taxas de cartão e meta do mês”.</p>${cover?`<p class="muted small">${cover}</p>`:''}</div>`;
- const pct=Math.min(100,revenue/goal*100),left=Math.max(0,goal-revenue),daysLeft=daysInMonth-D+1;
- const perDay=daysLeft>0?left/daysLeft:0,projection=D>0?revenue/D*daysInMonth:0;
- return `<div class="goal-card"><strong>Meta do mês: ${money(goal)}</strong><div class="goal-bar"><div style="width:${pct.toFixed(1)}%"></div></div><p>${money(revenue)} faturados (${pct.toFixed(0)}%) · ${left>0?'faltam '+money(left):'meta batida! 🎉'}</p><p class="muted small">${left>0?`Para chegar lá: ${money(perDay)} por dia nos ${daysLeft} dia(s) restantes. `:''}Projeção no ritmo atual: ${money(projection)}.${cover?' '+cover:''}</p></div>`;
+ const entradas=revenue+otherIn;
+ const cover=monthExpenses>0?(entradas>=monthExpenses?`As entradas do mês (serviços + outras entradas) já cobrem as despesas do mês (${money(monthExpenses)}).`:`Faltam ${money(monthExpenses-entradas)} de entradas (serviços + outras entradas) para cobrir as despesas do mês (${money(monthExpenses)}).`):'';
+ const daysLeft=daysInMonth-D+1;
+ const left=goal?Math.max(0,goal-revenue):0,sLeft=goalSvc?Math.max(0,goalSvc-count):0;
+ let moneyBlock;
+ if(!goal)moneyBlock=`<strong>Meta do mês</strong><p class="muted small">Faturado em serviços no mês: ${money(revenue)}. Defina a meta em Financeiro → “Taxas de cartão e meta do mês”.</p>`;
+ else{
+  const pct=Math.min(100,revenue/goal*100),perDay=daysLeft>0?left/daysLeft:0,projection=D>0?revenue/D*daysInMonth:0;
+  moneyBlock=`<strong>Meta do mês: ${money(goal)}</strong> <span class="muted small">(só serviços)</span><div class="goal-bar"><div style="width:${pct.toFixed(1)}%"></div></div><p>${money(revenue)} faturados em serviços (${pct.toFixed(0)}%) · ${left>0?'faltam '+money(left):'meta batida! 🎉'}</p><p class="muted small">${left>0?`Para chegar lá: ${money(perDay)} por dia nos ${daysLeft} dia(s) restantes. `:''}Projeção no ritmo atual: ${money(projection)}.</p>`;
+ }
+ let svcBlock;
+ if(goalSvc){
+  const sp=Math.min(100,count/goalSvc*100),sPerDay=daysLeft>0?sLeft/daysLeft:0,sProj=D>0?count/D*daysInMonth:0;
+  svcBlock=`<div class="goal-sep"><strong>Meta de serviços: ${goalSvc}</strong><div class="goal-bar"><div style="width:${sp.toFixed(1)}%"></div></div><p>${count} serviço(s) realizado(s) (${sp.toFixed(0)}%) · ${sLeft>0?'faltam '+sLeft:'meta batida! 🎉'}</p><p class="muted small">${sLeft>0?`Para chegar lá: ${sPerDay.toFixed(1).replace('.',',')} serviço(s) por dia nos ${daysLeft} dia(s) restantes. `:''}Projeção no ritmo atual: ${Math.round(sProj)} serviço(s).</p></div>`;
+ }else svcBlock=`<div class="goal-sep"><strong>Serviços realizados no mês: ${count}</strong><p class="muted small">Defina uma meta de serviços em Financeiro → “Taxas de cartão e meta do mês” para acompanhar o progresso.</p></div>`;
+ // Faturado × serviços: mostra se o resultado vem de mais serviços ou de ticket maior.
+ const lines=[];
+ if(count>0)lines.push(`${money(revenue)} em ${count} serviço(s) = ticket médio de ${money(ticket)}.`);
+ if(goal&&goalSvc){
+  const plan=goal/goalSvc;
+  if(count>0)lines.push(`Ticket planejado pelas metas: ${money(plan)} · ${ticket>=plan?`você está ${money(ticket-plan)} acima`:`você está ${money(plan-ticket)} abaixo`}.`);
+  if(left>0&&sLeft>0)lines.push(`Para fechar as duas metas: ${sLeft} serviço(s) com ticket médio de ${money(left/sLeft)}.`);
+  else if(left>0&&sLeft===0)lines.push(`A meta de serviços já foi atingida, mas faltam ${money(left)} de faturamento (falta aumentar o ticket médio).`);
+  else if(left===0&&sLeft>0)lines.push(`O faturamento já bateu a meta; faltam ${sLeft} serviço(s) para a meta de serviços.`);
+ }
+ const analysis=lines.length?`<div class="goal-sep"><strong>Faturado × serviços</strong>${lines.map(l=>`<p class="muted small">${l}</p>`).join('')}</div>`:'';
+ return `<div class="goal-card">${moneyBlock}${svcBlock}${analysis}${cover?`<p class="muted small goal-sep">${cover}</p>`:''}</div>`;
 }
 
 function readyMessage(service,car){
@@ -3058,6 +3085,7 @@ async function renderDashboardsV25(){
   // ---- evolução
   let evolution='',evoTitle='',evoNote='';
   const dayRevenue=new Map();
+  const dayService=new Map();cur.svc.forEach(s=>dayService.set(s.date,(dayService.get(s.date)||0)+Number(s.value||0)));
   cur.svc.forEach(s=>dayRevenue.set(s.date,(dayRevenue.get(s.date)||0)+Number(s.value||0)));
   cur.otherIn.forEach(p=>dayRevenue.set(p.date,(dayRevenue.get(p.date)||0)+Number(p.value||0)));
   if(P.daily){
@@ -3078,9 +3106,11 @@ async function renderDashboardsV25(){
   let accumulated='';
   if(P.daily){
    const days=[];{const [y,m]=P.from.split('-').map(Number);const lastDay=P.to===localISODate()?Number(P.to.slice(8)):new Date(y,m,0).getDate();for(let d=1;d<=lastDay;d++)days.push(isoDay(y,m,d));}
-   let run=0;const pts=days.map(d=>{run+=dayRevenue.get(d)||0;return {d,v:run};});
+   // v40: no mês, o acumulado (e a linha da meta) considera só serviços; outras entradas não entram na meta.
+   const accMap=dashRange==='month'?dayService:dayRevenue;
+   let run=0;const pts=days.map(d=>{run+=accMap.get(d)||0;return {d,v:run};});
    const goal=dashRange==='month'?(Number(appSettings.goal&&appSettings.goal.monthly||0)||localDailyGoal()):0;
-   accumulated=`<div class="dash-card"><h3>Faturamento acumulado</h3><div class="area-wrap">${areaChart(pts,goal)}</div><div class="area-axis"><span>dia 1</span><span>dia ${days.length}</span></div><p class="muted small">Total até agora: <b>${money(run)}</b>${goal?` · linha tracejada: meta de ${money(goal)}`:''}</p></div>`;
+   accumulated=`<div class="dash-card"><h3>Faturamento acumulado${dashRange==='month'?' (serviços)':''}</h3><div class="area-wrap">${areaChart(pts,goal)}</div><div class="area-axis"><span>dia 1</span><span>dia ${days.length}</span></div><p class="muted small">Total até agora: <b>${money(run)}</b>${goal?` · linha tracejada: meta de ${money(goal)}`:''}${dashRange==='month'?' · outras entradas não entram na meta':''}</p></div>`;
   }
   // ---- dias da semana
   const wd=[0,1,2,3,4,5,6].map(i=>({i,v:0,n:0}));
@@ -3791,7 +3821,7 @@ async function renderFinancePanel(){
   const chipsHtml=`<div class="filter-chips">${chip('all','Todas')}${chip('in','Entradas')}${chip('out','Saídas')}${chip('other','Outras entradas')}</div>`;
   const subLine=r=>{const p=[r.dir==='out'?r.cat:'',r.person,r.method].filter(Boolean).map(esc);if(r.fee>0)p.push('taxa '+money(r.fee));if(r.interest>=0.01)p.push('juros/multa '+money(r.interest));else if(r.interest<=-0.01)p.push('desconto '+money(-r.interest));return p.length?`<br><small class="muted">${p.join(' · ')}</small>`:'';};
 const pctText=v=>String(Number(v||0)).replace('.',',');
-  const settingsHtml=`<details class="return-editor" ${financeCfgOpen?'open':''}><summary>Taxas de cartão e meta do mês</summary><div class="form-grid" style="margin-top:10px"><div class="field"><label>Taxa Pix (%)</label><input id="feePix" inputmode="decimal" value="${pctText(appSettings.fees['Pix'])}"></div><div class="field"><label>Taxa cartão geral (%)</label><input id="feeCard" inputmode="decimal" value="${pctText(appSettings.fees['Cartão'])}"></div><div class="field"><label>Taxa débito (%)</label><input id="feeDebit" inputmode="decimal" value="${pctText(appSettings.fees['Cartão de débito'])}"></div><div class="field"><label>Taxa crédito (%)</label><input id="feeCredit" inputmode="decimal" value="${pctText(appSettings.fees['Cartão de crédito'])}"></div><div class="field"><label>Contabilizar taxas a partir de</label><input id="feesSince" type="date" value="${esc(appSettings.feesSince||localISODate())}"></div><div class="field"><label>Meta de faturamento do mês (R$)</label><input id="goalMonthly" inputmode="decimal" value="${appSettings.goal.monthly?decimalText(appSettings.goal.monthly):''}" placeholder="0,00"></div></div><div class="return-actions"><button type="button" class="secondary" id="saveSettingsBtn">Salvar</button></div><p class="muted small">As taxas valem para novos recebimentos (os já registrados mantêm a taxa da época). As configurações ficam salvas na sua conta e valem em todos os aparelhos.</p></details>`;
+  const settingsHtml=`<details class="return-editor" ${financeCfgOpen?'open':''}><summary>Taxas de cartão e meta do mês</summary><div class="form-grid" style="margin-top:10px"><div class="field"><label>Taxa Pix (%)</label><input id="feePix" inputmode="decimal" value="${pctText(appSettings.fees['Pix'])}"></div><div class="field"><label>Taxa cartão geral (%)</label><input id="feeCard" inputmode="decimal" value="${pctText(appSettings.fees['Cartão'])}"></div><div class="field"><label>Taxa débito (%)</label><input id="feeDebit" inputmode="decimal" value="${pctText(appSettings.fees['Cartão de débito'])}"></div><div class="field"><label>Taxa crédito (%)</label><input id="feeCredit" inputmode="decimal" value="${pctText(appSettings.fees['Cartão de crédito'])}"></div><div class="field"><label>Contabilizar taxas a partir de</label><input id="feesSince" type="date" value="${esc(appSettings.feesSince||localISODate())}"></div><div class="field"><label>Meta de faturamento do mês (R$)</label><input id="goalMonthly" inputmode="decimal" value="${appSettings.goal.monthly?decimalText(appSettings.goal.monthly):''}" placeholder="0,00"></div><div class="field"><label>Meta de serviços realizados no mês (nº)</label><input id="goalServices" inputmode="numeric" value="${appSettings.goal.services?appSettings.goal.services:''}" placeholder="Ex.: 80"></div></div><div class="return-actions"><button type="button" class="secondary" id="saveSettingsBtn">Salvar</button></div><p class="muted small">As taxas valem para novos recebimentos (os já registrados mantêm a taxa da época). As configurações ficam salvas na sua conta e valem em todos os aparelhos.</p></details>`;
   $('tableWrap').innerHTML=`<div class="finance-toolbar"><label for="financeMonthInput">Mês</label><input type="month" id="financeMonthInput" value="${key}"><button type="button" class="secondary" id="financeThisMonth">Mês atual</button></div>
    ${filterBarHtml}
    ${chipsHtml}
@@ -3827,8 +3857,9 @@ const pctText=v=>String(Number(v||0)).replace('.',',');
    try{
     const pct=id=>{const n=decimalValue($(id).value);if(!Number.isFinite(n)||n<0||n>30)throw new Error('Taxas devem estar entre 0% e 30%.');return n;};
     const goal=decimalValue($('goalMonthly').value);if(!Number.isFinite(goal)||goal<0)throw new Error('Informe uma meta válida.');
+    const goalSvcRaw=decimalValue($('goalServices').value);if(!Number.isFinite(goalSvcRaw)||goalSvcRaw<0)throw new Error('Informe uma meta de serviços válida.');const goalSvc=Math.round(goalSvcRaw);
     const since=$('feesSince').value||localISODate();
-    appSettings={fees:{'Pix':pct('feePix'),'Cartão':pct('feeCard'),'Cartão de débito':pct('feeDebit'),'Cartão de crédito':pct('feeCredit')},goal:{monthly:goal},feesSince:since};
+    appSettings={fees:{'Pix':pct('feePix'),'Cartão':pct('feeCard'),'Cartão de débito':pct('feeDebit'),'Cartão de crédito':pct('feeCredit')},goal:{monthly:goal,services:goalSvc},feesSince:since};
     await persistSettings();financeCfgOpen=true;showToast('Configurações salvas.');await renderFinancePanel();
    }catch(err){showToast('Não foi possível salvar: '+(err.message||'verifique os dados.'));}
   };

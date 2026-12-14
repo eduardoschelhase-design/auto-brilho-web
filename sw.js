@@ -1,5 +1,5 @@
-const CACHE='auto-brilho-web-v39';
-const CORE=['./','./index.html','./style.css?v=39','./app.js?v=39','./config.js','./manifest.json','./icon-192.png','./icon-512.png'];
+const CACHE='auto-brilho-web-v40';
+const CORE=['./','./index.html','./style.css?v=40','./app.js?v=40','./config.js','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
 });

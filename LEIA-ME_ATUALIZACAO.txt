@@ -1,11 +1,12 @@
-AUTO BRILHO WEB - VERSAO 39
+AUTO BRILHO WEB - VERSAO 40
 
 ALTERACOES:
-- app.js / Financeiro: novo quadro "Resumo por forma de pagamento" (recolhido; o titulo ja mostra as entradas em Pix, Dinheiro e Cartao). Ao abrir: visao Mensal (segue o mes escolhido no Financeiro) ou Anual (escolha o ano). Mostra, por forma de pagamento (Pix, Dinheiro, Cartao e Outros, quando houver), as Entradas (com a barrinha de participacao %), as Saidas e o Saldo, com o total. Na visao Anual aparece tambem a tabela mes a mes, com os botoes Entradas / Saidas / Saldo. Quando ha taxa de cartao, mostra o total de taxas e o valor liquido do cartao. Considera apenas o que ja foi recebido/pago, pela data do pagamento.
-- app.js / Inicio do app: corrigida a mistura de informacoes de abas diferentes ao abrir. Antes, enquanto o app carregava, aparecia por alguns instantes a tela padrao com paineis de abas distintas juntos (Relatorios com Clientes, por exemplo). Agora abre com a tela neutra "Carregando..." e a conciliacao dos servicos do funcionario passou a rodar depois de a tela aparecer.
-- app.js / Todas as abas: se uma tela demora a carregar e voce troca de aba, o resultado atrasado nao e mais escrito por cima da aba atual (inclui o painel de notificacoes de Contas a pagar, que podia aparecer em outra aba). Ao trocar de aba aparece "Carregando..." em vez do conteudo da aba anterior.
-- style.css: estilo do resumo por forma de pagamento.
-- index.html / sw.js: estado inicial neutro, versao v39 e cache atualizado.
+- app.js / Meta do mes (Inicio e Dashboards): o resultado da meta agora considera SOMENTE os servicos concluidos. As "outras entradas" nao entram mais na meta (nem no grafico "Faturamento acumulado" do mes, que agora e identificado como "serviços" e usa a mesma base da linha da meta).
+- app.js / Nova meta de servicos realizados no mes: configure em Financeiro > "Taxas de cartao e meta do mes" > "Meta de servicos realizados no mes (no.)". O quadro de metas mostra a barra de progresso, quantos servicos faltam, a media por dia necessaria e a projecao no ritmo atual. Sem meta definida, mostra apenas os servicos realizados no mes.
+- app.js / Faturado x servicos: o quadro de metas mostra o ticket medio (faturado dividido pelos servicos), o ticket planejado pelas duas metas (meta de faturamento dividida pela meta de servicos) e se voce esta acima ou abaixo. Tambem informa o que falta para fechar as duas metas (quantos servicos e com qual ticket medio).
+- app.js: a mensagem de cobertura das despesas continua considerando servicos + outras entradas (agora com essa informacao no texto).
+- style.css: separadores do quadro de metas.
+- index.html / sw.js: versao v40 e cache atualizado.
 
 ARQUIVOS PRESERVADOS: manifest.json, icon-192.png, icon-512.png.
 
